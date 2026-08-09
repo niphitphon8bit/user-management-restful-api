@@ -17,6 +17,7 @@ import (
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -24,8 +25,20 @@ func main() {
 	r.Use(middleware.Timeout(15 * time.Second))
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		payload := map[string]string{"status": "ok"}
+
+		writeJSON(w, http.StatusOK, payload)
+	})
+
+	r.Get("/api/v1/greet", func(w http.ResponseWriter, r *http.Request) {
+		payload := map[string]string{"greeting": "hello, stranger!"}
+
+		writeJSON(w, http.StatusOK, payload)
+	})
+
+	r.Get("/api/v1/greet/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := chi.URLParam(r, "name")
+		writeJSON(w, http.StatusOK, map[string]string{"greeting": "hello, " + name + "!"})
 	})
 
 	port := os.Getenv("PORT")
@@ -59,4 +72,12 @@ func main() {
 		logger.Error("shutdown failed", "err", err)
 	}
 	logger.Info("server stopped")
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		slog.Error("error, while trying to encode from payload", "err", err)
+	}
 }
